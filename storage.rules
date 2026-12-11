@@ -1,0 +1,39 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isDirectMessageMember(conversationId) {
+      return request.auth != null
+        && request.auth.uid in firestore.get(
+          /databases/(default)/documents/directMessages/$(conversationId)
+        ).data.members;
+    }
+
+    function isCommunityMember(communityId) {
+      return request.auth != null
+        && firestore.get(
+          /databases/(default)/documents/communities/$(communityId)/members/$(request.auth.uid)
+        ).data.uid == request.auth.uid;
+    }
+
+    function isValidImage() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    match /direct_message_images/{conversationId}/{userId}/{imageName} {
+      allow read: if isDirectMessageMember(conversationId);
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && isDirectMessageMember(conversationId)
+        && isValidImage();
+    }
+
+    match /community_images/{communityId}/{channelId}/{userId}/{imageName} {
+      allow read: if isCommunityMember(communityId);
+      allow write: if request.auth != null
+        && request.auth.uid == userId
+        && isCommunityMember(communityId)
+        && isValidImage();
+    }
+  }
+}
